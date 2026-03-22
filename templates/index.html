@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CKD Predictor — Kidney Disease Detection</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+<!-- ═══════════════ HEADER ═══════════════ -->
+<header class="site-header">
+  <div class="header-inner">
+    <div class="logo">
+      <span class="logo-icon">⬡</span>
+      <span class="logo-text">NephroAI</span>
+    </div>
+    <div class="header-badge">
+      <span class="badge-dot"></span>
+      Model: <strong>{{ model_name }}</strong>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════ HERO ═══════════════ -->
+<section class="hero">
+  <div class="hero-glow"></div>
+  <div class="hero-content">
+    <div class="hero-tag">Ensemble ML · Clinical Decision Support</div>
+    <h1 class="hero-title">
+      Chronic Kidney<br/>
+      <span class="accent">Disease Predictor</span>
+    </h1>
+    <p class="hero-sub">
+      Enter patient clinical data below. Our ensemble model analyses
+      24 biomarkers to estimate CKD risk in real time.
+    </p>
+  </div>
+  <!-- floating stat cards -->
+  <div class="stat-strip">
+    {% set metrics = all_results[model_name] %}
+    <div class="stat-card">
+      <div class="stat-val">{{ "%.1f"|format(metrics['Accuracy']*100) }}%</div>
+      <div class="stat-lbl">Accuracy</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val">{{ "%.1f"|format(metrics['Precision']*100) }}%</div>
+      <div class="stat-lbl">Precision</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val">{{ "%.1f"|format(metrics['Recall']*100) }}%</div>
+      <div class="stat-lbl">Recall</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val">{{ "%.1f"|format(metrics['F1-Score']*100) }}%</div>
+      <div class="stat-lbl">F1-Score</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ RESULT BANNER ═══════════════ -->
+{% if prediction %}
+<div class="result-banner {{ 'result-ckd' if is_ckd else 'result-ok' }}">
+  <div class="result-inner">
+    <div class="result-icon">{{ '⚠️' if is_ckd else '✅' }}</div>
+    <div class="result-text">
+      <div class="result-title">{{ prediction }}</div>
+      <div class="result-prob">
+        CKD probability: <strong>{{ ckd_prob }}%</strong>
+      </div>
+    </div>
+    <div class="result-bar-wrap">
+      <div class="result-bar" style="--pct: {{ ckd_prob }}%"></div>
+      <span class="result-bar-label">{{ ckd_prob }}%</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="error-banner">⚠ Error: {{ error }}</div>
+{% endif %}
+
+<!-- ═══════════════ MAIN FORM ═══════════════ -->
+<main class="main-wrap">
+  <form class="pred-form" method="POST" action="/predict">
+
+    <!-- ── Section 1: Patient Info ── -->
+    <div class="form-section">
+      <div class="section-head">
+        <span class="section-num">01</span>
+        <div>
+          <div class="section-title">Patient Information</div>
+          <div class="section-sub">Demographics & vitals</div>
+        </div>
+      </div>
+      <div class="field-grid">
+
+        <div class="field-group">
+          <label for="age">Age <span class="unit">(years)</span></label>
+          <input type="number" id="age" name="age" min="1" max="100"
+                 placeholder="e.g. 45"
+                 value="{{ form_data.age if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="bp">Blood Pressure <span class="unit">(mm/Hg)</span></label>
+          <input type="number" id="bp" name="bp" min="50" max="200"
+                 placeholder="e.g. 80"
+                 value="{{ form_data.bp if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="sg">Specific Gravity</label>
+          <input type="number" id="sg" name="sg" step="0.001"
+                 min="1.005" max="1.025"
+                 placeholder="e.g. 1.020"
+                 value="{{ form_data.sg if form_data else '' }}" />
+          <span class="field-hint">Normal: 1.010 – 1.025</span>
+        </div>
+
+        <div class="field-group">
+          <label for="al">Albumin <span class="unit">(0–5)</span></label>
+          <input type="number" id="al" name="al" min="0" max="5"
+                 placeholder="e.g. 1"
+                 value="{{ form_data.al if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="su">Sugar <span class="unit">(0–5)</span></label>
+          <input type="number" id="su" name="su" min="0" max="5"
+                 placeholder="e.g. 0"
+                 value="{{ form_data.su if form_data else '' }}" />
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Section 2: Urine Analysis ── -->
+    <div class="form-section">
+      <div class="section-head">
+        <span class="section-num">02</span>
+        <div>
+          <div class="section-title">Urine Analysis</div>
+          <div class="section-sub">Microscopic & cell counts</div>
+        </div>
+      </div>
+      <div class="field-grid">
+
+        <div class="field-group">
+          <label for="rbc">Red Blood Cells</label>
+          <select id="rbc" name="rbc">
+            <option value="" disabled {% if not form_data %}selected{% endif %}>Select…</option>
+            <option value="normal"   {% if form_data and form_data.rbc=='normal'   %}selected{% endif %}>Normal</option>
+            <option value="abnormal" {% if form_data and form_data.rbc=='abnormal' %}selected{% endif %}>Abnormal</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="pc">Pus Cell</label>
+          <select id="pc" name="pc">
+            <option value="" disabled {% if not form_data %}selected{% endif %}>Select…</option>
+            <option value="normal"   {% if form_data and form_data.pc=='normal'   %}selected{% endif %}>Normal</option>
+            <option value="abnormal" {% if form_data and form_data.pc=='abnormal' %}selected{% endif %}>Abnormal</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="pcc">Pus Cell Clumps</label>
+          <select id="pcc" name="pcc">
+            <option value="" disabled {% if not form_data %}selected{% endif %}>Select…</option>
+            <option value="present"    {% if form_data and form_data.pcc=='present'    %}selected{% endif %}>Present</option>
+            <option value="notpresent" {% if form_data and form_data.pcc=='notpresent' %}selected{% endif %}>Not Present</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="ba">Bacteria</label>
+          <select id="ba" name="ba">
+            <option value="" disabled {% if not form_data %}selected{% endif %}>Select…</option>
+            <option value="present"    {% if form_data and form_data.ba=='present'    %}selected{% endif %}>Present</option>
+            <option value="notpresent" {% if form_data and form_data.ba=='notpresent' %}selected{% endif %}>Not Present</option>
+          </select>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Section 3: Blood Tests ── -->
+    <div class="form-section">
+      <div class="section-head">
+        <span class="section-num">03</span>
+        <div>
+          <div class="section-title">Blood Tests</div>
+          <div class="section-sub">Biochemistry panel</div>
+        </div>
+      </div>
+      <div class="field-grid">
+
+        <div class="field-group">
+          <label for="bgr">Blood Glucose Random <span class="unit">(mgs/dl)</span></label>
+          <input type="number" id="bgr" name="bgr" min="50" max="500"
+                 placeholder="e.g. 148"
+                 value="{{ form_data.bgr if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="bu">Blood Urea <span class="unit">(mgs/dl)</span></label>
+          <input type="number" id="bu" name="bu" min="10" max="200"
+                 placeholder="e.g. 38"
+                 value="{{ form_data.bu if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="sc">Serum Creatinine <span class="unit">(mgs/dl)</span></label>
+          <input type="number" id="sc" name="sc" step="0.1"
+                 min="0.5" max="20"
+                 placeholder="e.g. 1.2"
+                 value="{{ form_data.sc if form_data else '' }}" />
+          <span class="field-hint">Normal: 0.6 – 1.2</span>
+        </div>
+
+        <div class="field-group">
+          <label for="sod">Sodium <span class="unit">(mEq/L)</span></label>
+          <input type="number" id="sod" name="sod" min="100" max="170"
+                 placeholder="e.g. 139"
+                 value="{{ form_data.sod if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="pot">Potassium <span class="unit">(mEq/L)</span></label>
+          <input type="number" id="pot" name="pot" step="0.1"
+                 min="2" max="10"
+                 placeholder="e.g. 4.2"
+                 value="{{ form_data.pot if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="hemo">Hemoglobin <span class="unit">(gms)</span></label>
+          <input type="number" id="hemo" name="hemo" step="0.1"
+                 min="3" max="20"
+                 placeholder="e.g. 13.9"
+                 value="{{ form_data.hemo if form_data else '' }}" />
+          <span class="field-hint">Normal: 12.0 – 17.5</span>
+        </div>
+
+        <div class="field-group">
+          <label for="pcv">Packed Cell Volume</label>
+          <input type="number" id="pcv" name="pcv" min="10" max="55"
+                 placeholder="e.g. 40"
+                 value="{{ form_data.pcv if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="wc">WBC Count <span class="unit">(cells/cumm)</span></label>
+          <input type="number" id="wc" name="wc" min="2000" max="20000"
+                 placeholder="e.g. 7500"
+                 value="{{ form_data.wc if form_data else '' }}" />
+        </div>
+
+        <div class="field-group">
+          <label for="rc">RBC Count <span class="unit">(millions/cmm)</span></label>
+          <input type="number" id="rc" name="rc" step="0.1"
+                 min="2" max="8"
+                 placeholder="e.g. 4.8"
+                 value="{{ form_data.rc if form_data else '' }}" />
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Section 4: Clinical History ── -->
+    <div class="form-section">
+      <div class="section-head">
+        <span class="section-num">04</span>
+        <div>
+          <div class="section-title">Clinical History</div>
+          <div class="section-sub">Comorbidities & symptoms</div>
+        </div>
+      </div>
+      <div class="field-grid">
+
+        {% for fname, flabel in [
+            ('htn',   'Hypertension'),
+            ('dm',    'Diabetes Mellitus'),
+            ('cad',   'Coronary Artery Disease'),
+            ('pe',    'Pedal Edema'),
+            ('ane',   'Anaemia')
+        ] %}
+        <div class="field-group">
+          <label for="{{ fname }}">{{ flabel }}</label>
+          <select id="{{ fname }}" name="{{ fname }}">
+            <option value="" disabled {% if not form_data %}selected{% endif %}>Select…</option>
+            <option value="yes" {% if form_data and form_data[fname]=='yes' %}selected{% endif %}>Yes</option>
+            <option value="no"  {% if form_data and form_data[fname]=='no'  %}selected{% endif %}>No</option>
+          </select>
+        </div>
+        {% endfor %}
+
+        <div class="field-group">
+          <label for="appet">Appetite</label>
+          <select id="appet" name="appet">
+            <option value="" disabled {% if not form_data %}selected{% endif %}>Select…</option>
+            <option value="good" {% if form_data and form_data.appet=='good' %}selected{% endif %}>Good</option>
+            <option value="poor" {% if form_data and form_data.appet=='poor' %}selected{% endif %}>Poor</option>
+          </select>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Submit ── -->
+    <div class="submit-row">
+      <button type="submit" class="btn-predict">
+        <span class="btn-icon">⬡</span>
+        Run Prediction
+        <span class="btn-arrow">→</span>
+      </button>
+      <button type="reset" class="btn-reset">Clear Form</button>
+    </div>
+
+  </form>
+</main>
+
+<!-- ═══════════════ MODEL COMPARISON ═══════════════ -->
+<section class="compare-section">
+  <div class="compare-inner">
+    <h2 class="section-heading">Model Comparison</h2>
+    <p class="section-desc">All four ensemble classifiers trained on the UCI CKD dataset.</p>
+
+    <div class="compare-table-wrap">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Accuracy</th>
+            <th>Precision</th>
+            <th>Recall</th>
+            <th>F1-Score</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for mname, mval in all_results.items() %}
+          <tr class="{{ 'row-best' if mname == model_name else '' }}">
+            <td class="model-name-cell">
+              {% if mname == model_name %}
+              <span class="crown">★</span>
+              {% endif %}
+              {{ mname }}
+            </td>
+            <td>
+              <div class="metric-bar-wrap">
+                <div class="metric-bar" style="--w: {{ (mval.Accuracy*100)|int }}%"></div>
+                <span>{{ "%.2f"|format(mval.Accuracy) }}</span>
+              </div>
+            </td>
+            <td>{{ "%.2f"|format(mval.Precision) }}</td>
+            <td>{{ "%.2f"|format(mval.Recall) }}</td>
+            <td>{{ "%.2f"|format(mval['F1-Score']) }}</td>
+            <td>
+              {% if mname == model_name %}
+              <span class="badge-best">Best</span>
+              {% else %}
+              <span class="badge-alt">Evaluated</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- graphs -->
+    <div class="graph-grid">
+      <figure class="graph-card">
+        <img src="{{ url_for('static', filename='graphs/comparison_bar.png') }}"
+             alt="Model comparison bar chart" loading="lazy" />
+        <figcaption>Performance Metrics – All Models</figcaption>
+      </figure>
+      <figure class="graph-card">
+        <img src="{{ url_for('static', filename='graphs/radar_chart.png') }}"
+             alt="Radar chart" loading="lazy" />
+        <figcaption>Radar Chart – Metric Overview</figcaption>
+      </figure>
+      <figure class="graph-card graph-wide">
+        <img src="{{ url_for('static', filename='graphs/confusion_matrices.png') }}"
+             alt="Confusion matrices" loading="lazy" />
+        <figcaption>Confusion Matrices</figcaption>
+      </figure>
+      <figure class="graph-card graph-wide">
+        <img src="{{ url_for('static', filename='graphs/feature_importance.png') }}"
+             alt="Feature importance" loading="lazy" onerror="this.parentElement.style.display='none'" />
+        <figcaption>Feature Importances ({{ model_name }})</figcaption>
+      </figure>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════════ FOOTER ═══════════════ -->
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>NephroAI · CKD Prediction System</span>
+    <span class="footer-sep">·</span>
+    <span>Ensemble ML · Flask · UCI Dataset</span>
+    <span class="footer-sep">·</span>
+    <span>College Project — Not for clinical use</span>
+  </div>
+</footer>
+
+<script>
+  // Animate stat bars on scroll
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) e.target.classList.add("visible");
+    });
+  }, { threshold: 0.15 });
+  document.querySelectorAll(".metric-bar, .result-bar").forEach(el => observer.observe(el));
+
+  // Smooth section reveal
+  document.querySelectorAll(".form-section").forEach((el, i) => {
+    el.style.animationDelay = `${i * 0.08}s`;
+    el.classList.add("fade-in");
+  });
+</script>
+
+</body>
+</html>
